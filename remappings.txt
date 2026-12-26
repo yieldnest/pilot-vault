@@ -1,0 +1,8 @@
+forge-std/=lib/forge-std/src/
+@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/
+@openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/
+vault-math/=lib/vault-math/src/
+rate-provider/=lib/asset-rate-oracle/src/
+asset-rate-oracle/=lib/asset-rate-oracle/src/
+withdrawals/=lib/yieldnest-vault-withdrawals/src/
+lib/yieldnest-vault-withdrawals/:src/interface/=lib/yieldnest-vault-withdrawals/src/interface/

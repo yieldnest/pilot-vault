@@ -1,0 +1,13 @@
+[profile.default]
+solc_version = "0.8.24"
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 200
+auto_detect_remappings = false
+libs = ["lib"]
+
+[profile.default.fuzz]
+runs = 512
+
+[fmt]
+line_length = 120
