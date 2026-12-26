@@ -2,17 +2,20 @@
 
 ## Result
 
-A second builder can reuse the [market recipe](src/PilotBuilder.sol) as long as their product fits one ERC-4626 strategy, two deposit tokens, immediate base withdrawals from idle cash, and a resolver-operated NFT queue. Adapting the market to another strategy type or a different settlement policy still requires Solidity.
+The [single-strategy recipe](src/single-strategy/PilotBuilder.sol) and [multi-strategy recipe](src/multi-strategy/MultiStrategyBuilder.sol) use the same six templates. A builder can change the number, order, bands and caps of compatible child vaults through configuration. Changing from idle-only exits to automatic unwinding required a new vault implementation.
 
-The prototype added **317 lines in three contracts** including comments and imports. That is a useful way to locate missing abstractions, not a measure of audit effort.
+| Code | What the builder had to implement |
+|---|---|
+| [PilotVault](src/single-strategy/PilotVault.sol) | Two deposit paths, fee policy, idle liquidity and manual strategy moves. |
+| [MultiStrategyVault](src/multi-strategy/MultiStrategyVault.sol) | Strategy registry, debt targets, live NAV, reporting, ordered liquidity sourcing and shutdown. |
+| [StackBuilder](src/shared/StackBuilder.sol) | Initialise implementations, adapt rate units, hand off roles and connect the NFT queue and escrow. |
+| [QueueWithdrawer](src/shared/QueueWithdrawer.sol) | Handle partial fills, exact-share completion and return locked shares. |
 
-| New code | Lines | Why a builder needed it |
-|---|---:|---|
-| [PilotVault](src/PilotVault.sol) | 153 | Own balances, set rounding and fee policy, mint and burn shares, price the portfolio, enforce idle liquidity and authorise strategy moves. |
-| [PilotBuilder](src/PilotBuilder.sol) | 116 | Clone and initialise implementations, adapt price units, assign and relinquish roles, connect the queue and per-request escrow. |
-| [QueueWithdrawer](src/QueueWithdrawer.sol) | 48 | Translate net asset requests to ERC-4626 exits, handle exact-share completion and return locked shares on cancellation. |
+The most useful next extraction is a reusable ERC-4626 portfolio module. It should expose live and recorded position values, cash limits, ordered withdrawal quotes and execution with a configurable loss budget. The multi-strategy prototype assumes fee-free exits and allows a single raw unit of rounding per move. Real child vaults with fees or delayed exits need a different policy.
 
-## What worked without modifying the libraries
+## Single-strategy findings
+
+### What worked without modifying the libraries
 
 | Package | Used here | Boundary |
 |---|---|---|

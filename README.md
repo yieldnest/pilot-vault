@@ -1,8 +1,13 @@
 # YieldNest Pilot Vault · v0.1.0 prototype
 
-**Can someone assemble a vault from the standalone libraries alone?** A builder can configure this particular market in one call once the templates are deployed. Getting there required three new contracts. The existing packages supply the arithmetic, rate pipeline and NFT queue. The largest missing piece is a reusable vault that owns the assets, accounts for positions and enforces liquidity rules.
+Two ERC-4626 prototypes share [rate and queue setup](src/shared/StackBuilder.sol), [NFT settlement](src/shared/QueueWithdrawer.sol) and YieldNest share math. Neither imports the legacy vault.
 
-[What the builder still had to write](BUILDER-GAPS.md) · [Market recipe](src/PilotBuilder.sol) · [Vault](src/PilotVault.sol) · [Withdrawal adapter](src/QueueWithdrawer.sol) · [Tests](test/Pilot.t.sol)
+| Prototype | Deposits | Immediate exits | Code |
+|---|---|---|---|
+| Single strategy | Base or strategy shares | Idle base only | [Vault](src/single-strategy/PilotVault.sol) · [Builder](src/single-strategy/PilotBuilder.sol) · [Tests](test/single-strategy/Pilot.t.sol) |
+| [Multi-strategy guide](src/multi-strategy/README.md) | Base only | Idle base, then up to ten child vaults in order | [Vault](src/multi-strategy/MultiStrategyVault.sol) · [Builder](src/multi-strategy/MultiStrategyBuilder.sol) · [Tests](test/multi-strategy/MultiStrategy.t.sol) |
+
+Both offer a separate resolver-operated NFT withdrawal queue. See [what the builder still had to write](BUILDER-GAPS.md).
 
 This is a local integration experiment. No production deployment, audit or mainnet fork. The demo tokens permit arbitrary minting and simulated losses. Never use them for real funds.
 
@@ -13,11 +18,16 @@ Requires Foundry (tested with Forge 1.11.0), Solidity 0.8.24 and GitHub read acc
 ```sh
 git submodule update --init
 forge test
-forge script script/LocalDemo.s.sol:LocalDemo
+forge script script/single-strategy/LocalDemo.s.sol:LocalDemo
+forge script script/multi-strategy/MultiDemo.s.sol:MultiDemo
 forge build --sizes
 ```
 
-The [demo](script/LocalDemo.s.sol) runs entirely in memory. It deploys the implementations, configures a market and exercises the real withdrawal contracts. Once solc is cached, both the tests and script also work with `--offline`. No keys, RPC URL or broadcast required.
+The [multi-strategy demo](script/multi-strategy/MultiDemo.s.sol) allocates 900 of 1,000 across three child vaults. It pays 700 using 100 idle, 250 from a liquidity-limited vault, 300 from the second vault and 50 from the third.
+
+## Single-strategy walkthrough
+
+The [demo](script/single-strategy/LocalDemo.s.sol) runs entirely in memory. It deploys the implementations, configures a market and exercises the real withdrawal contracts. Once solc is cached, both the tests and script also work with `--offline`. No keys, RPC URL or broadcast required.
 
 | Step | Result in demo USD |
 |---|---:|
@@ -27,9 +37,9 @@ The [demo](script/LocalDemo.s.sol) runs entirely in memory. It deploys the imple
 | Resolve into the request bag, claim and burn the NFT | 503.960395 claimed |
 | Pay treasury a 1% fee on the net payment | 5.039604 paid |
 
-## Builder experience
+### Builder experience
 
-Deploy a shared `PilotBuilder` with six trusted implementation addresses once. The two rate components are the oracle and middleware. The queue components are the request contract, bag factory and bag. The sixth template is a stateless ERC-4626 rate source. The [example recipe](script/LocalDemo.s.sol) shows how to obtain each one from Foundry artifacts.
+Deploy a shared `PilotBuilder` with six trusted implementation addresses once. The two rate components are the oracle and middleware. The queue components are the request contract, bag factory and bag. The sixth template is a stateless ERC-4626 rate source. The [shared fixture](script/shared/Fixtures.sol) shows how to obtain each one from Foundry artifacts.
 
 A downstream Solidity client then supplies the following configuration. The strategy determines the underlying base token. The amounts below assume six base decimals.
 

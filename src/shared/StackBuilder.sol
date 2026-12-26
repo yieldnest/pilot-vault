@@ -14,11 +14,9 @@ import {IWithdrawalRequest} from "withdrawals/interface/IWithdrawalRequest.sol";
 import {MinAmountRequestPolicy} from "withdrawals/policies/MinAmountRequestPolicy.sol";
 import {BeaconProxyFactory} from "withdrawals/BeaconProxyFactory.sol";
 import {Bag} from "withdrawals/Bag.sol";
-import {PilotVault} from "./PilotVault.sol";
 import {QueueWithdrawer} from "./QueueWithdrawer.sol";
 
-/// @notice Atomic example recipe. Deploy the shared implementations once, then call build for each market.
-contract PilotBuilder {
+abstract contract StackBuilder {
     struct Templates {
         RateProviderMiddleware rates;
         BoundedRateOracle oracle;
@@ -28,28 +26,9 @@ contract PilotBuilder {
         ERC4626RateSource source;
     }
 
-    struct Market {
-        IERC4626 strategy;
-        address admin;
-        address manager;
-        address resolver;
-        address treasury;
-        uint256 exitFee; // 1e8 = 100%
-        uint256 minRequest; // raw PILOT shares
-        IBoundedRateOracle.Config band;
-    }
-
-    struct Stack {
-        PilotVault vault;
-        RateProviderMiddleware rates;
-        BoundedRateOracle oracle;
-        WithdrawalRequest queue;
-    }
-
     Templates public templates;
     error InvalidTemplate();
     error UnsafeBand();
-    event Built(address indexed vault, address indexed strategy, address queue, address oracle, address rates);
 
     constructor(Templates memory t) {
         if (
@@ -60,55 +39,62 @@ contract PilotBuilder {
         templates = t;
     }
 
-    function build(Market calldata m) external returns (Stack memory s) {
-        if (
-            m.band.lowerAction != IBoundedRateOracle.BoundAction.Revert
-                || m.band.upperAction != IBoundedRateOracle.BoundAction.Revert
-        ) revert UnsafeBand();
-
-        s.oracle = BoundedRateOracle(Clones.clone(address(templates.oracle)));
-        s.oracle.initialize(address(m.strategy), address(templates.source), m.admin, m.band);
-        s.rates = _route(m, s.oracle);
-        s.vault = new PilotVault(m.strategy, s.rates, m.manager, m.treasury, m.exitFee);
-        s.queue = _queue(m, s.vault);
-        emit Built(address(s.vault), address(m.strategy), address(s.queue), address(s.oracle), address(s.rates));
+    function _newRates(address base) internal returns (RateProviderMiddleware rates) {
+        rates = RateProviderMiddleware(Clones.clone(address(templates.rates)));
+        rates.initialize(base, address(this));
     }
 
-    function _route(Market calldata m, BoundedRateOracle oracle) private returns (RateProviderMiddleware rates) {
-        address base = m.strategy.asset();
+    function _route(
+        RateProviderMiddleware rates,
+        IERC4626 strategy,
+        address owner,
+        IBoundedRateOracle.Config calldata band
+    ) internal returns (BoundedRateOracle oracle) {
+        if (
+            band.lowerAction != IBoundedRateOracle.BoundAction.Revert
+                || band.upperAction != IBoundedRateOracle.BoundAction.Revert
+        ) revert UnsafeBand();
+
+        oracle = BoundedRateOracle(Clones.clone(address(templates.oracle)));
+        oracle.initialize(address(strategy), address(templates.source), owner, band);
+        address base = strategy.asset();
         uint8 decimals = IERC20Metadata(base).decimals();
-        address position = address(m.strategy);
+        address position = address(strategy);
         // ERC4626RateSource already returns raw underlying units per whole strategy share.
         StaticCallRateProvider adapter = new StaticCallRateProvider(
             position, address(oracle), abi.encodeCall(oracle.getPrice, (position)), decimals, decimals
         );
-        rates = RateProviderMiddleware(Clones.clone(address(templates.rates)));
-        rates.initialize(base, address(this));
         rates.setProvider(position, adapter, position);
+    }
+
+    function _handoff(RateProviderMiddleware rates, address owner) internal {
         bytes32 manager = rates.ROUTE_MANAGER_ROLE();
         bytes32 admin = rates.DEFAULT_ADMIN_ROLE();
-        rates.grantRole(manager, m.admin);
-        rates.grantRole(admin, m.admin);
+        rates.grantRole(manager, owner);
+        rates.grantRole(admin, owner);
         rates.renounceRole(manager, address(this));
         rates.renounceRole(admin, address(this));
     }
 
-    function _queue(Market calldata m, PilotVault vault) private returns (WithdrawalRequest queue) {
+    function _queue(IERC4626 vault, address owner, address resolver, uint256 minRequest)
+        internal
+        returns (WithdrawalRequest queue)
+    {
         queue = WithdrawalRequest(Clones.clone(address(templates.queue)));
         BeaconProxyFactory bags = BeaconProxyFactory(Clones.clone(address(templates.bags)));
-        bags.initialize(address(templates.bag), m.admin, address(queue), m.admin);
+        bags.initialize(address(templates.bag), owner, address(queue), owner);
         queue.initialize(
             IWithdrawalRequest.InitializeParams({
                 token: address(vault),
                 name: "Pilot Withdrawal",
                 symbol: "pwNFT",
-                defaultAdmin: m.admin,
-                resolver: m.resolver,
-                configurationManager: m.admin,
-                pauser: m.admin,
+                defaultAdmin: owner,
+                resolver: resolver,
+                configurationManager: owner,
+                pauser: owner,
                 bagFactory: address(bags),
                 withdrawer: address(new QueueWithdrawer(vault, address(queue))),
-                requestPolicy: address(new MinAmountRequestPolicy(m.minRequest)),
+                requestPolicy: address(new MinAmountRequestPolicy(minRequest)),
                 maxDataLength: 0
             })
         );

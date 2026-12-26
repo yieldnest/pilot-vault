@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 pragma solidity 0.8.24;
 
+import {StackBuilder} from "../../src/shared/StackBuilder.sol";
 import {Test} from "forge-std/Test.sol";
 import {ERC4626} from "@openzeppelin/contracts/token/ERC20/extensions/ERC4626.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
@@ -12,10 +13,10 @@ import {Bag} from "withdrawals/Bag.sol";
 import {WithdrawalRequest} from "withdrawals/WithdrawalRequest.sol";
 import {IWithdrawalRequest} from "withdrawals/interface/IWithdrawalRequest.sol";
 import {MinAmountRequestPolicy} from "withdrawals/policies/MinAmountRequestPolicy.sol";
-import {PilotVault} from "../src/PilotVault.sol";
-import {PilotBuilder} from "../src/PilotBuilder.sol";
-import {QueueWithdrawer} from "../src/QueueWithdrawer.sol";
-import {DemoUSD, DemoStrategy, PilotRecipe} from "../script/LocalDemo.s.sol";
+import {PilotVault} from "../../src/single-strategy/PilotVault.sol";
+import {PilotBuilder} from "../../src/single-strategy/PilotBuilder.sol";
+import {QueueWithdrawer} from "../../src/shared/QueueWithdrawer.sol";
+import {DemoUSD, DemoStrategy, PilotRecipe} from "../../script/single-strategy/LocalDemo.s.sol";
 
 contract PilotTest is Test, PilotRecipe {
     DemoUSD base;
@@ -296,7 +297,7 @@ contract PilotTest is Test, PilotRecipe {
     function testBuilderRequiresRevertingBounds() public {
         PilotBuilder.Market memory m = market();
         m.band.lowerAction = IBoundedRateOracle.BoundAction.Cap;
-        vm.expectRevert(PilotBuilder.UnsafeBand.selector);
+        vm.expectRevert(StackBuilder.UnsafeBand.selector);
         builder.build(m);
     }
 
